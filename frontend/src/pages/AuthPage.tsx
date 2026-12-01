@@ -7,8 +7,7 @@ type Mode = 'signin' | 'signup'
 
 const MIN_PASSWORD_LENGTH = 8
 
-// Правила пароля учебного проекта: от 8 символов, есть буква и цифра.
-// Возвращает текст ошибки или пустую строку.
+// Правила пароля учебного проекта и возвращает текст ошибки или пустую строку.
 function validatePassword(password: string): string {
   if (password.length < MIN_PASSWORD_LENGTH) {
     return `Пароль должен содержать не менее ${MIN_PASSWORD_LENGTH} символов.`
@@ -20,8 +19,7 @@ function validatePassword(password: string): string {
 }
 
 // Сообщения Supabase приходят на английском и могут зависеть от настроек
-// проекта. Известные коды переводим; «аккаунт уже существует» не показываем
-// отдельно: форма не должна подтверждать, что чужой email зарегистрирован.
+// проекта. Объявл. тип режима: он опр, какую форму показывать, например, вход.
 function authErrorMessage(error: unknown): string {
   const code =
     typeof error === 'object' && error !== null &&
@@ -75,7 +73,7 @@ export function AuthPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending) return // повторная отправка во время запроса
+    if (pending) return // В AuthPage.tsx вызывается supabase.auth.signUp().
     if (!supabase) {
       setError(supabaseConfigError ?? 'Supabase не настроен.')
       return
@@ -104,7 +102,7 @@ export function AuthPage() {
         if (data.session) {
           navigate('/tasks', { replace: true })
         } else {
-          // Подтверждение email включено: сессии ещё нет, вход не выполнен.
+    
           setMessage(
             'Проверьте почту и подтвердите регистрацию. ' +
             'После подтверждения войдите с этим email и паролем.'
@@ -119,7 +117,7 @@ export function AuthPage() {
         navigate('/tasks', { replace: true })
       }
     } catch (caught: unknown) {
-      setError(authErrorMessage(caught)) // email не очищается
+      setError(authErrorMessage(caught)) // Если сессии нет, программа сообщает, что нужно подтвердить Email. 
     } finally {
       setPending(false)
     }

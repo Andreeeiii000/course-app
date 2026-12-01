@@ -1,76 +1,43 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { TaskCard } from '../components/TaskCard'
+import { TaskFiltersForm } from '../components/TaskFiltersForm'
+import { TaskResults } from '../components/TaskResults'
 import { TasksGate } from '../components/TasksGate'
-import type { TasksState } from '../hooks/useTasks'
-import type { Task, TaskStatus } from '../types/task'
-import { isTaskStatus, statusLabels, statusOptions } from '../types/task'
+import { useTasks } from '../hooks/useTasks'
+import { emptyTaskFilters, hasActiveFilters } from '../services/taskFilters'
+import type { TaskFilters } from '../services/taskFilters'
 
-type TasksPageProps = { tasksState: TasksState; onRetry: () => void }
+type TasksPageProps = { userId: string | null }
 
-export function TasksPage({ tasksState, onRetry }: TasksPageProps) {
+export function TasksPage({ userId }: TasksPageProps) {
+  // Применённые фильтры хранит страница списка и передаёт их в запрос к БД
+  // (через useTasks → getTasks). При повторном открытии страницы они пустые.
+  // Черновик, который пользователь ещё не применил, живёт в TaskFiltersForm.
+  const [filters, setFilters] = useState<TaskFilters>(emptyTaskFilters)
+  const { state, reload } = useTasks(userId, filters)
+
+  const hasFilters = hasActiveFilters(filters)
+  const pending = state.status === 'loading'
+
   return (
     <section>
       <h1>Мои задачи</h1>
       <Link to="/tasks/new">Добавить задачу</Link>
 
-      <TasksGate state={tasksState} onRetry={onRetry}>
-        {(tasks) => <TaskList tasks={tasks} />}
+      <TaskFiltersForm value={filters} pending={pending} onApply={setFilters} />
+
+      {/* Три состояния результата: загрузка и ошибка (TasksGate), затем
+          «записей ещё нет» / «совпадений нет» / список (TaskResults). */}
+      <TasksGate state={state} onRetry={reload}>
+        {(tasks, stale) => (
+          <TaskResults
+            tasks={tasks}
+            stale={stale}
+            hasFilters={hasFilters}
+            onReset={() => setFilters(emptyTaskFilters)}
+          />
+        )}
       </TasksGate>
     </section>
-  )
-}
-
-// Список с фильтром по статусу (ЛР 3). Фильтр — локальное состояние,
-// сам список приходит из App (данные текущего пользователя из Supabase).
-function TaskList({ tasks }: { tasks: Task[] }) {
-  const [status, setStatus] = useState<TaskStatus | 'all'>('all')
-
-  const visibleTasks = tasks.filter(
-    (task) => status === 'all' || task.status === status
-  )
-
-  if (tasks.length === 0) {
-    return (
-      <p>
-        Задач пока нет. <Link to="/tasks/new">Создайте первую задачу.</Link>
-      </p>
-    )
-  }
-
-  return (
-    <>
-      <div className="filter">
-        <label htmlFor="status-filter">Статус</label>
-        <select
-          id="status-filter"
-          value={status}
-          onChange={(e) => {
-            const value = e.target.value
-            if (value === 'all' || isTaskStatus(value)) setStatus(value)
-          }}
-        >
-          <option value="all">Все</option>
-          {statusOptions.map((value) => (
-            <option key={value} value={value}>
-              {statusLabels[value]}
-            </option>
-          ))}
-        </select>
-        <button type="button" onClick={() => setStatus('all')}>
-          Сбросить фильтр
-        </button>
-      </div>
-
-      {visibleTasks.length === 0 ? (
-        <p>Нет задач с выбранным статусом.</p>
-      ) : (
-        <div className="task-list">
-          {visibleTasks.map((task) => (
-            <TaskCard key={task.id} task={task} />
-          ))}
-        </div>
-      )}
-    </>
   )
 }

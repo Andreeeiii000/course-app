@@ -8,8 +8,7 @@ export function AppLayout({ auth }: { auth: AuthState }) {
   const [signOutError, setSignOutError] = useState('')
 
   // Выход только из текущего браузерного сеанса (local scope). Подписка в
-  // useAuth получит SIGNED_OUT, очистит состояние, а RequireAuth уведёт
-  // пользователя на /auth. Хранилище сессии вручную не очищается.
+  // useAuth Выполняет выход пользователя. Завершает текущий браузерный сеанс.
   async function handleSignOut() {
     if (signingOut) return
     setSigningOut(true)

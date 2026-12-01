@@ -1,9 +1,21 @@
 import type { Task, TaskDraft } from '../types/task'
 import { requireSupabase } from '../lib/supabase'
+import { explainError } from './errors'
+import {
+  emptyTaskFilters,
+  normalizeFilters,
+  toIlikePattern,
+} from './taskFilters'
+import type { TaskFilters } from './taskFilters'
 
-// Строка таблицы public.tasks: имена столбцов PostgreSQL (snake_case).
-// overrideTypes ниже уточняет только статический тип ответа и не проверяет
-// данные во время выполнения: структуру защищает схема, значения — ограничения БД.
+// Связанный тег, вложенный в строку задачи: PostgREST возвращает объект,
+// потому что tasks.tag_id → tags.id — связь «многие к одному».
+type TagEmbed = { id: string; name: string }
+
+// Строка таблицы public.tasks с вложенным тегом: имена столбцов PostgreSQL
+// (snake_case). overrideTypes ниже уточняет только статический тип ответа и не
+// проверяет данные во время выполнения: структуру защищает схема, значения —
+// ограничения БД, а вложенный тег проверяется явно в fromRow.
 type TaskRow = {
   id: string
   owner_id: string
@@ -14,14 +26,31 @@ type TaskRow = {
   due_date: string
   priority: Task['priority']
   created_at: string
+  tags: TagEmbed | null
 }
 
-const taskColumns =
-  'id, owner_id, tag_id, title, description, status, due_date, priority, created_at'
+// Один запрос возвращает задачу вместе с тегом: tags(id, name) — вложенный
+// выбор по внешнему ключу. Отдельных запросов за названием тега на каждую
+// карточку нет. Пробелы и переводы строк supabase-js убирает сам.
+const taskColumns = `
+  id, owner_id, tag_id, title, description,
+  status, due_date, priority, created_at,
+  tags(id, name)
+`
 
-// Преобразование строки БД в Task находится здесь, поэтому компоненты
-// не зависят от snake_case и по-прежнему работают с полем `tag`.
+// Преобразование строки БД в Task находится здесь, поэтому компоненты не
+// зависят ни от snake_case, ни от формата вложенного ответа PostgREST.
 function fromRow(row: TaskRow): Task {
+  // Связь обязательна (tag_id not null + внешний ключ). Пустой tags означает
+  // рассогласование данных или неверный select; подставлять пустое название
+  // нельзя — ошибка должна быть видна.
+  const tag = row.tags
+  if (tag === null || typeof tag.name !== 'string' || tag.name === '') {
+    throw new Error(
+      `Не удалось получить тег задачи ${row.id}. Проверьте внешний ключ ` +
+      'tasks_tag_id_fkey и список выбираемых столбцов (tags(id, name)).'
+    )
+  }
   return {
     id: row.id,
     title: row.title,
@@ -30,11 +59,13 @@ function fromRow(row: TaskRow): Task {
     dueDate: row.due_date,
     priority: row.priority,
     tag: row.tag_id,
+    tagName: tag.name,
   }
 }
 
-// Объект для записи без id, owner_id и created_at: id и created_at создаёт БД,
-// а owner_id подставляет default auth.uid(); клиент владельца не выбирает.
+// Объект для записи без id, owner_id, created_at и названия тега: id и
+// created_at создаёт БД, owner_id подставляет default auth.uid(), а название
+// тега приходит из справочника. Клиент владельца не выбирает.
 function toWrite(draft: TaskDraft) {
   return {
     tag_id: draft.tag,
@@ -50,54 +81,115 @@ function toWrite(draft: TaskDraft) {
 // интерфейс не должен раскрывать, существует ли чужой id.
 const notFoundMessage = 'Задача не найдена или недоступна.'
 
-// Список текущего пользователя. Условие owner_id добавляет RLS, поэтому
-// фильтр в запросе не нужен и заменой политики не является.
-export async function getTasks(): Promise<Task[]> {
-  const { data, error } = await requireSupabase()
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// Список текущего пользователя с фильтрами. Условие owner_id добавляет RLS,
+// поэтому в запросе его нет: фильтр в клиенте политику не заменил бы.
+// Условия добавляются только для активных фильтров и выполняются в БД:
+//   текст   → title ilike '%текст%' (спецсимволы % _ \ экранируются);
+//   статус  → status = ...;
+//   тег     → tag_id = ....
+export async function getTasks(
+  filters: TaskFilters = emptyTaskFilters,
+  signal?: AbortSignal,
+): Promise<Task[]> {
+  const { query, status, tagId } = normalizeFilters(filters)
+
+  let request = requireSupabase()
     .from('tasks')
     .select(taskColumns)
     .order('created_at', { ascending: false })
+
+  if (query) request = request.ilike('title', toIlikePattern(query))
+  if (status !== 'all') request = request.eq('status', status)
+  if (tagId !== 'all') request = request.eq('tag_id', tagId)
+  if (signal) request = request.abortSignal(signal)
+
+  const { data, error, status: httpStatus } = await request
     .overrideTypes<TaskRow[], { merge: false }>()
 
-  if (error) throw new Error(`Не удалось загрузить задачи: ${error.message}`)
+  if (error) {
+    throw new Error(explainError('Не удалось загрузить задачи', error, httpStatus))
+  }
   return data.map(fromRow)
 }
 
-// Возвращает сохранённую строку с id, созданным базой.
+// Одна задача по id с тем же select, что и в списке. Возвращает null, если
+// строки нет или RLS её скрывает: это один и тот же случай «не найдена».
+// Карточка и форма редактирования открываются напрямую по адресу, поэтому
+// запись нельзя искать в списке: при активных фильтрах её там может не быть.
+export async function getTask(
+  id: string,
+  signal?: AbortSignal,
+): Promise<Task | null> {
+  // Не uuid — такой строки быть не может; запрос не отправляется, а Postgres не
+  // отвечает ошибкой разбора uuid.
+  if (!uuidPattern.test(id)) return null
+
+  let request = requireSupabase()
+    .from('tasks')
+    .select(taskColumns)
+    .eq('id', id)
+  if (signal) request = request.abortSignal(signal)
+
+  const { data, error, status } = await request
+    .maybeSingle()
+    .overrideTypes<TaskRow, { merge: false }>()
+
+  if (error) {
+    throw new Error(explainError('Не удалось загрузить задачу', error, status))
+  }
+  return data === null ? null : fromRow(data)
+}
+
+// Возвращает сохранённую строку вместе с тегом: id создаёт база, название тега
+// берётся из связи в том же запросе.
 export async function createTask(draft: TaskDraft): Promise<Task> {
-  const { data, error } = await requireSupabase()
+  const { data, error, status } = await requireSupabase()
     .from('tasks')
     .insert(toWrite(draft))
     .select(taskColumns)
     .single()
     .overrideTypes<TaskRow, { merge: false }>()
 
-  if (error) throw new Error(`Не удалось создать задачу: ${error.message}`)
+  if (error) {
+    throw new Error(explainError('Не удалось создать задачу', error, status))
+  }
   return fromRow(data)
 }
 
 // UPDATE всегда ограничен id. Если RLS скрывает строку (или её нет), запрос
-// завершается без ошибки и затрагивает 0 строк — это проверяется явно,
-// чтобы интерфейс не сообщал об успешном сохранении.
-export async function updateTask(id: string, draft: TaskDraft): Promise<void> {
-  const { data, error } = await requireSupabase()
+// завершается без ошибки и затрагивает 0 строк — это проверяется явно, чтобы
+// интерфейс не сообщал об успешном сохранении. Ответ — строка в том виде, в
+// каком её сохранила база (с тегом): так на экране ответ БД, а не черновик.
+export async function updateTask(id: string, draft: TaskDraft): Promise<Task> {
+  const { data, error, status } = await requireSupabase()
     .from('tasks')
     .update(toWrite(draft))
     .eq('id', id)
-    .select('id')
+    .select(taskColumns)
+    .maybeSingle()
+    .overrideTypes<TaskRow, { merge: false }>()
 
-  if (error) throw new Error(`Не удалось изменить задачу: ${error.message}`)
-  if (data.length === 0) throw new Error(notFoundMessage)
+  if (error) {
+    throw new Error(explainError('Не удалось изменить задачу', error, status))
+  }
+  if (data === null) throw new Error(notFoundMessage)
+  return fromRow(data)
 }
 
 // DELETE тоже может затронуть 0 строк без ошибки: проверяем результат.
+// У задачи нет дочерних строк, поэтому удаление ограничивает только RLS.
 export async function deleteTask(id: string): Promise<void> {
-  const { data, error } = await requireSupabase()
+  const { data, error, status } = await requireSupabase()
     .from('tasks')
     .delete()
     .eq('id', id)
     .select('id')
 
-  if (error) throw new Error(`Не удалось удалить задачу: ${error.message}`)
+  if (error) {
+    throw new Error(explainError('Не удалось удалить задачу', error, status))
+  }
   if (data.length === 0) throw new Error(notFoundMessage)
 }

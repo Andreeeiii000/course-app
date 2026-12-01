@@ -2,7 +2,6 @@ import { Navigate, Route, Routes } from 'react-router'
 import { AppLayout } from './app/AppLayout'
 import { RequireAuth } from './app/RequireAuth'
 import { useAuth } from './hooks/useAuth'
-import { useTasks } from './hooks/useTasks'
 import { AuthPage } from './pages/AuthPage'
 import { TasksPage } from './pages/TasksPage'
 import { TaskDetailsPage } from './pages/TaskDetailsPage'
@@ -18,28 +17,16 @@ export default function App() {
   const auth = useAuth()
   const userId = auth.status === 'authenticated' ? auth.session.user.id : null
 
-  // Личные задачи живут в Supabase. До входа список пуст, при выходе и смене
-  // пользователя прежний список очищается до запроса нового. Демонстрационных
-  // записей ЛР 2 больше нет: они не смешиваются с настоящими.
-  const { state: tasksState, reload, refresh } = useTasks(userId)
+  // Личные задачи живут в Supabase. Список (useTasks) и карточка (useTask)
+  // загружаются самими страницами: список зависит от применённых фильтров,
+  // которые хранит страница списка, а карточка открывается напрямую по адресу.
+  // Поэтому после записи здесь ничего перезагружать не нужно: следующая
+  // страница читает данные из БД сама, а ошибка записи уходит в форму.
 
-  // Создание: запись в БД, затем повторная загрузка списка и id новой строки.
-  // Ошибка записи уходит в форму; ошибка перезагрузки показывается в списке
-  // (refresh её не пробрасывает), чтобы не вызвать повторную отправку.
+  // Создание: запись в БД и id новой строки.
   async function handleCreate(draft: TaskDraft): Promise<string> {
     const created = await createTask(draft)
-    await refresh()
     return created.id
-  }
-
-  async function handleUpdate(id: string, draft: TaskDraft): Promise<void> {
-    await updateTask(id, draft)
-    await refresh()
-  }
-
-  async function handleDelete(id: string): Promise<void> {
-    await deleteTask(id)
-    await refresh()
   }
 
   return (
@@ -63,33 +50,18 @@ export default function App() {
 
         {/* Личные страницы: без сессии недоступны. */}
         <Route element={<RequireAuth auth={auth} />}>
-          <Route
-            path="tasks"
-            element={<TasksPage tasksState={tasksState} onRetry={reload} />}
-          />
+          <Route path="tasks" element={<TasksPage userId={userId} />} />
           <Route
             path="tasks/new"
             element={<NewTaskPage onCreate={handleCreate} />}
           />
           <Route
             path="tasks/:id"
-            element={
-              <TaskDetailsPage
-                tasksState={tasksState}
-                onRetry={reload}
-                onDelete={handleDelete}
-              />
-            }
+            element={<TaskDetailsPage userId={userId} onDelete={deleteTask} />}
           />
           <Route
             path="tasks/:id/edit"
-            element={
-              <EditTaskPage
-                tasksState={tasksState}
-                onRetry={reload}
-                onUpdate={handleUpdate}
-              />
-            }
+            element={<EditTaskPage userId={userId} onUpdate={updateTask} />}
           />
         </Route>
 

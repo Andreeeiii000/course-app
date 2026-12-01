@@ -1,11 +1,9 @@
+// Испорт React-Route. Если пользователь не вошёл, перенаправляем его на авторизацию.
 import { Navigate, Outlet, useLocation } from 'react-router'
 import type { AuthState } from '../hooks/useAuth'
 
-// Защищённый маршрут улучшает сценарий пользователя, но не является границей
-// безопасности: данные защищает RLS в базе. Пока сессия проверяется, личная
-// страница не показывается даже на мгновение.
 export function RequireAuth({ auth }: { auth: AuthState }) {
-  const location = useLocation() // хуки — до условных возвратов
+  const location = useLocation()
 
   if (auth.status === 'checking') {
     return <p role="status">Проверяем сессию…</p>
@@ -16,3 +14,33 @@ export function RequireAuth({ auth }: { auth: AuthState }) {
   }
   return <Outlet />
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// Получаем состояние авторизации и текущий адрес страницы.
+
+
+
+
+
+
+
+// Пока сессия проверяется, личная страница не отображается.

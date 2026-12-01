@@ -8,11 +8,13 @@ export type Task = {
   status: TaskStatus
   dueDate: string // YYYY-MM-DD
   priority: TaskPriority
-  tag: string
+  tag: string // id тега (tags.id): значение для формы и фильтра
+  tagName: string // название тега из связи tags: только для показа
 }
 
-// Черновик формы: все поля Task, кроме id (id создаёт приложение)
-export type TaskDraft = Omit<Task, 'id'>
+// Черновик формы: поля, которые вводит пользователь. id создаёт БД,
+// tagName приходит из связанной таблицы tags и в форме не редактируется.
+export type TaskDraft = Omit<Task, 'id' | 'tagName'>
 
 export const statusLabels: Record<TaskStatus, string> = {
   todo: 'Запланировано',

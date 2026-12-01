@@ -1,36 +1,24 @@
-import { Link, useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
+import { SingleTaskGate } from '../components/SingleTaskGate'
 import { TaskForm } from '../components/TaskForm'
-import { TasksGate } from '../components/TasksGate'
-import type { TasksState } from '../hooks/useTasks'
-import type { TaskDraft } from '../types/task'
+import { useTask } from '../hooks/useTask'
+import type { Task, TaskDraft } from '../types/task'
 
 type EditTaskPageProps = {
-  tasksState: TasksState
-  onRetry: () => void
-  onUpdate: (id: string, draft: TaskDraft) => Promise<void>
+  userId: string | null
+  // Сохраняет изменения в Supabase и возвращает строку в том виде, в каком её
+  // сохранила база (вместе с тегом).
+  onUpdate: (id: string, draft: TaskDraft) => Promise<Task>
 }
 
-export function EditTaskPage({ tasksState, onRetry, onUpdate }: EditTaskPageProps) {
+export function EditTaskPage({ userId, onUpdate }: EditTaskPageProps) {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { state, reload } = useTask(userId, id)
 
   return (
-    <TasksGate state={tasksState} onRetry={onRetry}>
-      {(tasks) => {
-        const task = tasks.find((item) => item.id === id)
-
-        // Один и тот же ответ для отсутствующей и для недоступной задачи:
-        // интерфейс не раскрывает, существует ли чужой id.
-        if (!task) {
-          return (
-            <section>
-              <h1>Задача не найдена</h1>
-              <p>Задачи с таким идентификатором нет в вашем списке.</p>
-              <Link to="/tasks">К списку задач</Link>
-            </section>
-          )
-        }
-
+    <SingleTaskGate state={state} onRetry={reload}>
+      {(task) => {
         const initialValues: TaskDraft = {
           title: task.title,
           description: task.description,
@@ -47,14 +35,18 @@ export function EditTaskPage({ tasksState, onRetry, onUpdate }: EditTaskPageProp
               key={task.id}
               initialValues={initialValues}
               onSave={async (draft) => {
-                await onUpdate(task.id, draft)
-                navigate(`/tasks/${task.id}`)
+                // Переход к карточке — только после ответа базы. Ошибка
+                // доходит до формы: страница остаётся, введённое сохраняется.
+                // Карточка сама загрузит запись с тем же select, поэтому
+                // на экране окажется то, что сохранено в БД, а не черновик.
+                const saved = await onUpdate(task.id, draft)
+                navigate(`/tasks/${saved.id}`)
               }}
               onCancel={() => navigate(`/tasks/${task.id}`)}
             />
           </section>
         )
       }}
-    </TasksGate>
+    </SingleTaskGate>
   )
 }

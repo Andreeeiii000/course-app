@@ -5,14 +5,20 @@ import type { TasksState } from '../hooks/useTasks'
 type TasksGateProps = {
   state: TasksState
   onRetry: () => void
-  children: (tasks: Task[]) => ReactNode
+  // stale = true: показан список предыдущего запроса, новый ещё выполняется.
+  children: (tasks: Task[], stale: boolean) => ReactNode
 }
 
-// Общая обработка загрузки личного списка для страниц списка, карточки и
-// редактирования: ожидание, ошибка с повтором или готовые данные.
+// Общая обработка загрузки личного списка: ожидание, ошибка с повтором или
+// готовые данные. Пока идёт повторный запрос, прежний непустой список остаётся
+// на экране (страница показывает его приглушённым); пустой результат до конца
+// загрузки не показывается, чтобы не выдать «ничего не найдено» раньше времени.
 export function TasksGate({ state, onRetry, children }: TasksGateProps) {
   if (state.status === 'loading') {
-    return <p role="status">Загружаем задачи…</p>
+    if (state.previous === null || state.previous.length === 0) {
+      return <p role="status">Загружаем задачи…</p>
+    }
+    return <>{children(state.previous, true)}</>
   }
   if (state.status === 'error') {
     return (
@@ -24,5 +30,5 @@ export function TasksGate({ state, onRetry, children }: TasksGateProps) {
       </div>
     )
   }
-  return <>{children(state.tasks)}</>
+  return <>{children(state.tasks, false)}</>
 }
