@@ -9,9 +9,8 @@ type SingleTaskGateProps = {
   children: (task: Task) => ReactNode
 }
 
-// Состояния одной задачи для карточки и редактирования: загрузка, ошибка с
-// повтором, «не найдена» или данные. Ошибка загрузки и «не найдена» —
-// разные состояния: при сбое сети задача не объявляется отсутствующей.
+//Состояния одной задачи для карточки и 
+//редактирования: загрузка, ошибка с повтором, отсутствие задачи и успешное получение данных.
 export function SingleTaskGate({ state, onRetry, children }: SingleTaskGateProps) {
   if (state.status === 'loading') {
     return <p role="status">Загружаем задачу…</p>
@@ -27,8 +26,6 @@ export function SingleTaskGate({ state, onRetry, children }: SingleTaskGateProps
     )
   }
   if (state.status === 'notFound') {
-    // Один и тот же ответ для отсутствующей и для недоступной задачи:
-    // интерфейс не раскрывает, существует ли чужой id.
     return (
       <section>
         <h1>Задача не найдена</h1>

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { TaskFiltersForm } from '../components/TaskFiltersForm'
 import { TaskResults } from '../components/TaskResults'
+import { TaskSummaryPanel } from '../components/TaskSummaryPanel'
 import { TasksGate } from '../components/TasksGate'
 import { useTasks } from '../hooks/useTasks'
 import { emptyTaskFilters, hasActiveFilters } from '../services/taskFilters'
@@ -30,12 +31,17 @@ export function TasksPage({ userId }: TasksPageProps) {
           «записей ещё нет» / «совпадений нет» / список (TaskResults). */}
       <TasksGate state={state} onRetry={reload}>
         {(tasks, stale) => (
-          <TaskResults
-            tasks={tasks}
-            stale={stale}
-            hasFilters={hasFilters}
-            onReset={() => setFilters(emptyTaskFilters)}
-          />
+          <>
+            {/* ЛР 8: сводку считает собственный Node API по задачам этого
+                списка. Панель видна и при пустом наборе. */}
+            <TaskSummaryPanel tasks={tasks} listStale={stale} />
+            <TaskResults
+              tasks={tasks}
+              stale={stale}
+              hasFilters={hasFilters}
+              onReset={() => setFilters(emptyTaskFilters)}
+            />
+          </>
         )}
       </TasksGate>
     </section>

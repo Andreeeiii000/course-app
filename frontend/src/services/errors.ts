@@ -1,5 +1,4 @@
-// Поля ошибки Supabase/PostgREST, которых достаточно для объяснения пользователю.
-// Такую же структуру postgrest-js собирает и для сбоя сети (там status = 0).
+//Поля ошибки Supabase/PostgREST/Exp, анализирует ошибку и возвр. подходящее сообщение.
 export type DbError = {
   message: string
   code?: string
@@ -7,20 +6,12 @@ export type DbError = {
   hint?: string | null
 }
 
-// Имя нарушенного ограничения из текста ошибки PostgreSQL:
-// «... violates check constraint "tasks_title_length"».
+//Имя нарушенного ограничения из текста ошибки PostgreSQL
 function constraintName(error: DbError): string {
   const match = /constraint "([^"]+)"/.exec(error.message)
   return match ? match[1] : ''
 }
 
-// Предметное объяснение вместо «что-то пошло не так». Сообщение не содержит ни
-// токенов, ни данных запроса: только причину и действие, которое поможет.
-//
-// action  — что пытались сделать («Не удалось сохранить задачу»);
-// error   — поле error из ответа supabase-js;
-// status  — HTTP-статус ответа; 0 означает, что запрос не дошёл до сервера
-//           (нет сети, сервер недоступен, запрос отменён).
 export function explainError(
   action: string,
   error: DbError,
@@ -38,15 +29,13 @@ export function explainError(
 
   const code = error.code ?? ''
 
-  // Просроченный или недействительный токен сессии.
+  //Просроченный или недействительный токен сессии - объяснение причины и возможного действия.
   if (status === 401 || code === 'PGRST301' || code === 'PGRST303') {
     return `${action}: сессия истекла. Войдите заново.`
   }
 
   switch (code) {
     case '23503': {
-      // Нарушен внешний ключ. При записи задачи это почти всегда тег,
-      // которого уже нет в справочнике (его удалил администратор).
       const text = `${error.message} ${error.details ?? ''}`
       if (text.includes('tasks_tag_id_fkey')) {
         return (
@@ -57,7 +46,6 @@ export function explainError(
       return `${action}: связанная запись не найдена.`
     }
     case '23514': {
-      // Ограничение CHECK, которое не поймала проверка формы.
       switch (constraintName(error)) {
         case 'tasks_title_length':
           return `${action}: название должно содержать от 3 до 100 символов.`

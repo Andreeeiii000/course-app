@@ -214,3 +214,29 @@ button:disabled {
 }
 .empty-state h2 { margin: 0 0 8px; font-size: 1.15rem; }
 .empty-state p { margin: 0 0 12px; }
+
+/* ЛР 8: сводка из Node API */
+.summary-panel {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+.summary-panel h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.summary-panel .form-hint { margin: 0 0 4px; }
+.summary-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0 0;
+}
+.summary-values > div {
+  min-width: 120px;
+  padding: 8px 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+}
+.summary-values dt { font-size: 0.875rem; color: #4b5563; }
+.summary-values dd { margin: 0; font-size: 1.5rem; font-weight: bold; }
+/* Числа относятся к прежнему списку: приглушаем, пока их не пересчитают. */
+.summary-values.is-stale { opacity: 0.55; }

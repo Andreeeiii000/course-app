@@ -1,7 +1,5 @@
 import { Link } from 'react-router'
 
-// Исходная коллекция пуста и фильтры не заданы: записей ещё нет.
-// Пустой экран — приглашение к действию.
 export function EmptyList({ createHref }: { createHref: string }) {
   return (
     <div className="empty-state">

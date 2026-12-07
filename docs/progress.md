@@ -299,3 +299,31 @@ console.log(sel.data, upd.data, upd.error, del.data, del.error)
 17. Сборка и репозиторий: `npm run build`, `npm run lint`, `npm run preview`; `git status` показывает миграцию, `taskFilters.ts`, `errors.ts`, `useTask.ts`, новые компоненты, страницы, `README.md` и `docs/progress.md`, но не `.env.local`; в чистой копии `npm ci` и `npm run build` проходят после создания `.env.local`, вход, CRUD, оба фильтра, сброс и обрыв сети при сохранении повторяются.
 
 Коммит: 14c39a3 Lab 7: complete database workflow and filters
+
+## ЛР 8 — Node API и экран сводки
+- Подготовка (Шаг 1): перед изменениями проверен frontend ЛР 7 (`npm run build`, вход, CRUD, фильтры); отдельный пакет `backend` создан в корне репозитория, зависимости frontend не менялись
+- Backend (`backend/`): Express 5, `cors`, TypeScript (ESM, `strict`), `tsx` для разработки. Команды: `npm run dev` (порт 3000), `npm run typecheck`, `npm test` (сборка + `node --test`), `npm run build`, `npm start` (запускает `dist/index.js`). `backend/package-lock.json` создаётся командой `npm install` и коммитится; `.env` в Git не добавляется, образец — `backend/.env.example` (`PORT`, `FRONTEND_ORIGIN`)
+- Файлы: `src/summary.ts` (чистая функция `calculateTaskSummary(items, today)`), `src/validation.ts` (`parseSummaryBody`, проверка JSON во время выполнения), `src/errors.ts` (`HttpError`), `src/app.ts` (`createApp`: CORS → `express.json({ limit: '100kb' })` → маршруты → 404 → обработчик ошибок), `src/index.ts` (чтение `PORT`/`FRONTEND_ORIGIN`, запуск). Приложение отделено от запуска, чтобы HTTP-тесты работали на свободном порту
+- Маршруты: `GET /api/health` → `{status:'ok'}`; `POST /api/summary/tasks` → `{data:{active,completed,overdue}}`. Ошибки в одном конверте `{error:{code,message}}`: 400 (валидация и неверный JSON), 404 (неизвестный маршрут или вид сводки), 413 (тело > 100 КБ), 500 (без stack trace). Контракт — `docs/api.md`
+- Предметное правило: просрочена только незавершённая задача со сроком строго раньше сегодняшней даты (по UTC); срок «сегодня» и завершённые задачи не считаются. Лимиты: до 500 элементов, срок — реальная дата `YYYY-MM-DD` или `null`; лишние поля отбрасываются
+- Frontend: `services/summary.ts` (`getTaskSummary`: отправляет только `status` и `dueDate`, адрес из `VITE_API_BASE_URL`, проверка формы ответа, понятная ошибка при остановленном API), `hooks/useTaskSummary.ts` (состояния: не рассчитано / считаем / результат / ошибка; защита от устаревших ответов и отмена при уходе со страницы), `components/TaskSummaryPanel.tsx` (кнопка «Рассчитать» блокируется на время запроса; числа помечаются устаревшими, если список изменился), панель подключена в `pages/TasksPage.tsx`. Переменная добавлена в `frontend/.env.example` и `vite-env.d.ts`
+- Что НЕ менялось: Supabase, миграции, Auth, CRUD, фильтры ЛР 7. API не получает токен и не читает БД; сводка считается по задачам текущего списка с учётом фильтров
+
+Автоматические проверки (выполнены при подготовке работы):
+1. `backend`: тесты чистой функции (пустой набор; срок «сегодня» не просрочен; завершённая задача исключена; `null`; границы дня, месяца и года) и валидации (не объект, нет `items`, > 500 элементов, неверные статус и дата, `2026-02-30`, 10 000 символов вместо даты) — 13 тестов проходят; сборка `tsc` без ошибок
+2. `frontend`: `tsc -b` и `eslint .` без ошибок; сервис `summary.ts` проверен с подменённым `fetch` (успех, 400 с сообщением, не-JSON ответ, обрыв сети, отмена, неожиданная форма ответа, не задан `VITE_API_BASE_URL`; в теле запроса нет `id`, `title` и других полей)
+3. HTTP-тесты `backend/src/http.test.ts` (200, пустой набор, 400 по полям, 400 по неверному JSON и без `Content-Type`, 413, 404 для вида сводки, маршрута и метода, CORS и preflight, CORS-заголовки у ответа с ошибкой) написаны и запускаются командой `npm test` после `npm install`
+
+Ручная проверка (`cd backend && npm install && npm test && npm run dev`; во втором терминале `cd frontend && npm run dev`; DevTools → Network):
+1. Health: `http://localhost:3000/api/health` — `{"status":"ok"}` и больше ничего (нет значений окружения)
+2. Сводка: на `/tasks` нажать «Рассчитать» — в Network один `POST /api/summary/tasks` (статус 200), в Payload только `status` и `dueDate`; на экране «Активные / Выполнены / Просрочены» совпадают с карточками
+3. Изменение данных: «Редактировать» задачу (например, статус «Готово»), вернуться к списку — сводка снова «ещё не рассчитана»; «Рассчитать» — числа изменились. Применить фильтр — прежние числа приглушены и помечены устаревшими
+4. Пустой набор: фильтр без совпадений (или аккаунт без задач) → «Рассчитать» — три нуля, ответ 200
+5. Граница срока: задача со сроком «сегодня» (по UTC) не попадает в «Просрочены», задача со вчерашним сроком — попадает; завершённая просроченная — не попадает
+6. Неверное тело (curl или DevTools): `curl -i -X POST localhost:3000/api/summary/tasks -H "Content-Type: application/json" -d "{\"items\":[{\"status\":\"x\",\"dueDate\":null}]}"` — 400 `VALIDATION_ERROR`; `-d "{"` — 400 JSON, а не HTML; без `Content-Type` — 400
+7. Маршруты: `GET /api/unknown` и `POST /api/summary/unknown` — 404 с конвертом `error`
+8. Остановить backend (`Ctrl+C`): «Рассчитать» — сообщение «API сводки недоступен…», в Network `ERR_CONNECTION_REFUSED`; список, создание, редактирование и удаление через Supabase работают
+9. CORS: в Network у запроса есть `Access-Control-Allow-Origin: http://localhost:5173`; при открытии frontend через `npm run preview` (порт 4173) без `FRONTEND_ORIGIN` браузер сообщает CORS error — это ожидаемо, нужно добавить origin
+10. Сборка и репозиторий: `backend`: `npm run typecheck`, `npm test`, `npm run build`, `npm start`; `frontend`: `npm run build`, `npm run lint`; `git status` показывает `backend/` (с `package-lock.json`, без `.env`, `node_modules`, `dist`), `docs/api.md`, новые файлы frontend, `README.md`, `docs/progress.md`, но не `.env.local`
+
+Коммит: (указать хеш после `git commit -m "Lab 8: add summary API"`)
