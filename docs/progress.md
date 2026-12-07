@@ -326,4 +326,4 @@ console.log(sel.data, upd.data, upd.error, del.data, del.error)
 9. CORS: в Network у запроса есть `Access-Control-Allow-Origin: http://localhost:5173`; при открытии frontend через `npm run preview` (порт 4173) без `FRONTEND_ORIGIN` браузер сообщает CORS error — это ожидаемо, нужно добавить origin
 10. Сборка и репозиторий: `backend`: `npm run typecheck`, `npm test`, `npm run build`, `npm start`; `frontend`: `npm run build`, `npm run lint`; `git status` показывает `backend/` (с `package-lock.json`, без `.env`, `node_modules`, `dist`), `docs/api.md`, новые файлы frontend, `README.md`, `docs/progress.md`, но не `.env.local`
 
-Коммит: (указать хеш после `git commit -m "Lab 8: add summary API"`)
+Коммит: ce965e1 `git commit -m "Lab 8: add summary API"`)
