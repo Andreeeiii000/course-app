@@ -366,4 +366,4 @@ console.log(sel.data, upd.data, upd.error, del.data, del.error)
 13. Уборка: удалить созданные задачи через интерфейс; временные скриншоты и cURL с токенами не хранить
 14. Сборка и репозиторий: `backend`: `npm run typecheck`, `npm test`, `npm run build`, `npm start`; `frontend`: `npm run build`, `npm run lint`; `git status` показывает `backend/package-lock.json`, `backend/src/*`, `docs/api.md`, изменённые файлы frontend, `README.md`, `docs/progress.md`, но не `backend/.env` и не `frontend/.env.local`
 
-Коммит: Lab 9: connect Node API to Supabase (хэш запишите после `git commit`)
+Коммит: 92aa1eb Lab 9: connect Node API to Supabase
