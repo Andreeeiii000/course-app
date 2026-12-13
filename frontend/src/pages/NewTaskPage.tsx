@@ -3,7 +3,8 @@ import { TaskForm } from '../components/TaskForm'
 import type { TaskDraft } from '../types/task'
 
 type NewTaskPageProps = {
-  // Сохраняет задачу в Supabase и возвращает id созданной строки.
+  // Создаёт задачу через Node API (который пишет в Supabase) и возвращает id
+  // созданной строки.
   onCreate: (draft: TaskDraft) => Promise<string>
 }
 

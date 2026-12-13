@@ -1,27 +1,34 @@
 import { createApp } from './app.js'
+import { ConfigError, loadConfig } from './config.js'
 
-const port = Number(process.env.PORT ?? 3000)
-if (!Number.isInteger(port) || port < 0 || port > 65535) {
-  console.error('PORT должен быть целым числом от 0 до 65535')
-  process.exit(1)
+// Обязательные переменные проверяются до запуска: без них сервер не стартует.
+// Сообщение называет переменную, но не печатает её значение.
+let config
+try {
+  config = loadConfig(process.env)
+} catch (error) {
+  if (error instanceof ConfigError) {
+    console.error(`Неверная настройка окружения:\n${error.message}`)
+    console.error('Образец: backend/.env.example')
+    process.exit(1)
+  }
+  throw error
 }
 
-// Один или несколько origin через запятую: Vite dev (5173), preview (4173).
-const frontendOrigin = (process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter((origin) => origin !== '')
+const app = createApp({
+  frontendOrigin: config.frontendOrigins,
+  supabaseUrl: config.supabaseUrl,
+  publishableKey: config.publishableKey,
+})
 
-const app = createApp({ frontendOrigin })
-
-const server = app.listen(port, () => {
-  console.log(`API: http://localhost:${port}`)
+const server = app.listen(config.port, () => {
+  console.log(`API: http://localhost:${config.port}`)
 })
 
 server.on('error', (error: NodeJS.ErrnoException) => {
   console.error(
     error.code === 'EADDRINUSE'
-      ? `Порт ${port} уже занят. Остановите другой процесс или задайте PORT.`
+      ? `Порт ${config.port} уже занят. Остановите другой процесс или задайте PORT.`
       : error.message,
   )
   process.exit(1)

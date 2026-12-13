@@ -1,14 +1,51 @@
-import type { Task } from '../types/task'
+import { ApiError, apiFetch } from './api'
 
-// Ответ собственного Node API (ЛР 8): POST /api/summary/tasks.
+// Ответ собственного Node API (ЛР 9): GET /api/summary?from=…&to=….
 export type TaskSummary = {
   active: number
   completed: number
   overdue: number
 }
 
-// Адрес API берётся из окружения, а не из исходного кода (frontend/.env.local).
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL
+// Период сводки: календарные даты YYYY-MM-DD, обе границы включаются.
+export type SummaryPeriod = { from: string; to: string }
+
+// Те же ограничения, что на сервере (backend/src/validation.ts). Сервер всё
+// равно проверяет их сам: эта проверка только ускоряет ответ пользователю.
+export const MAX_PERIOD_DAYS = 366
+
+const dayMs = 24 * 60 * 60 * 1000
+
+function isDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
+}
+
+// Текст ошибки периода или пустая строка, если период допустим.
+export function validatePeriod({ from, to }: SummaryPeriod): string {
+  if (!isDate(from) || !isDate(to)) return 'Укажите обе даты периода.'
+  if (from > to) return 'Начало периода позже его конца.'
+  const days = (Date.parse(to) - Date.parse(from)) / dayMs + 1
+  if (days > MAX_PERIOD_DAYS) {
+    return `Период не может быть длиннее ${MAX_PERIOD_DAYS} дней.`
+  }
+  return ''
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+// Дата в местном календаре пользователя в формате YYYY-MM-DD.
+function toIsoDate(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+// Период по умолчанию: 30 дней назад — 30 дней вперёд.
+export function defaultPeriod(now: Date = new Date()): SummaryPeriod {
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30)
+  const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30)
+  return { from: toIsoDate(from), to: toIsoDate(to) }
+}
 
 // JSON из сети не проверяется TypeScript, поэтому форму ответа проверяем сами.
 function isTaskSummary(value: unknown): value is TaskSummary {
@@ -20,64 +57,20 @@ function isTaskSummary(value: unknown): value is TaskSummary {
   )
 }
 
-// Сообщение из конверта { error: { message } }, если ответ его содержит.
-function apiErrorMessage(payload: unknown): string | null {
-  if (typeof payload !== 'object' || payload === null) return null
-  if (!('error' in payload)) return null
-  const error = payload.error
-  if (typeof error !== 'object' || error === null) return null
-  if (!('message' in error)) return null
-  return typeof error.message === 'string' ? error.message : null
-}
-
-// Отправляет API только то, что нужно расчёту: status и dueDate. Без id, title,
-// owner_id, email и токенов. Сервер сам считает показатели и ничего не хранит.
+// Браузер присылает только границы периода и токен. Строки читает сам сервер
+// (под RLS этого пользователя), показатели считает сервер: ни массива задач,
+// ни готовых чисел, ни userId в запросе нет.
 export async function getTaskSummary(
-  items: Task[],
+  period: SummaryPeriod,
+  accessToken: string,
   signal?: AbortSignal,
 ): Promise<TaskSummary> {
-  if (!apiBaseUrl) {
-    throw new Error(
-      'Адрес API не задан: добавьте VITE_API_BASE_URL в frontend/.env.local ' +
-        'и перезапустите Vite.',
-    )
-  }
-
-  let response: Response
-  try {
-    response = await fetch(`${apiBaseUrl.replace(/\/+$/, '')}/api/summary/tasks`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        items: items.map(({ status, dueDate }) => ({ status, dueDate })),
-      }),
-      signal,
-    })
-  } catch (error: unknown) {
-    // Отмена запроса — не ошибка для пользователя: пусть решает вызывающий код.
-    if (error instanceof DOMException && error.name === 'AbortError') throw error
-    throw new Error(
-      'API сводки недоступен: проверьте, что backend запущен ' +
-        '(npm run dev в папке backend) и адрес в VITE_API_BASE_URL верный. ' +
-        'Задачи в Supabase доступны, список и формы работают.',
-      { cause: error },
-    )
-  }
-
-  const payload: unknown = await response.json().catch(() => null)
-
-  if (!response.ok) {
-    throw new Error(
-      apiErrorMessage(payload) ?? `Ошибка API: ${response.status}`,
-    )
-  }
-
-  const data =
-    typeof payload === 'object' && payload !== null && 'data' in payload
-      ? payload.data
-      : null
+  const query = new URLSearchParams({ from: period.from, to: period.to })
+  const data = await apiFetch<unknown>(`/api/summary?${query}`, accessToken, {
+    signal,
+  })
   if (!isTaskSummary(data)) {
-    throw new Error('API вернул ответ в неожиданном формате.')
+    throw new ApiError(200, 'BAD_RESPONSE', 'API вернул ответ в неожиданном формате.')
   }
   return { active: data.active, completed: data.completed, overdue: data.overdue }
 }

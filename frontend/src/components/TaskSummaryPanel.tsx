@@ -1,68 +1,91 @@
-import type { Task } from '../types/task'
+import { useId, useState } from 'react'
+import type { FormEvent } from 'react'
 import { useTaskSummary } from '../hooks/useTaskSummary'
+import { defaultPeriod, validatePeriod } from '../services/summary'
+import { SessionExpiredNotice } from './SessionExpiredNotice'
 
 type TaskSummaryPanelProps = {
-  // Задачи текущего списка (с учётом применённых фильтров ЛР 7).
-  tasks: Task[]
-  // Список сейчас обновляется: на экране ещё прежние данные.
-  listStale: boolean
+  // access token текущей Session: уходит только в заголовок Authorization.
+  accessToken: string
 }
 
-export function TaskSummaryPanel({ tasks, listStale }: TaskSummaryPanelProps) {
-  const { state, calculate } = useTaskSummary(tasks)
+// ЛР 9: сводку по задачам ТЕКУЩЕГО пользователя считает Node API. Панель
+// отправляет только границы периода; строки сервер читает из Supabase сам.
+export function TaskSummaryPanel({ accessToken }: TaskSummaryPanelProps) {
+  const ids = useId()
+  // Черновик дат живёт в полях ввода; к запросу применяется кнопкой.
+  const [initial] = useState(defaultPeriod)
+  const { state, period, calculate } = useTaskSummary(accessToken, initial)
+  const [from, setFrom] = useState(initial.from)
+  const [to, setTo] = useState(initial.to)
+  const [periodError, setPeriodError] = useState('')
   const pending = state.status === 'pending'
 
-  // Числа устарели, если список изменился после расчёта.
-  const outdated = state.status === 'success' && state.source !== tasks
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending) return
+    const message = validatePeriod({ from, to })
+    setPeriodError(message)
+    if (message === '') calculate({ from, to })
+  }
 
   return (
-    <section className="summary-panel" aria-labelledby="summary-title">
-      <h2 id="summary-title">Сводка</h2>
+    <section className="summary-panel" aria-labelledby={`${ids}-title`}>
+      <h2 id={`${ids}-title`}>Сводка</h2>
       <p className="form-hint">
-        Считает Node API по задачам текущего списка (с учётом фильтров):
-        сейчас {tasks.length}.
+        Считает Node API по вашим задачам со сроком в выбранном периоде (обе
+        даты включаются). Строки сервер читает из Supabase под вашей сессией.
       </p>
 
-      <div className="form-actions">
-        <button
-          type="button"
-          onClick={calculate}
-          disabled={pending || listStale}
-        >
+      <form className="summary-period" onSubmit={handleSubmit} noValidate>
+        <label htmlFor={`${ids}-from`}>С</label>
+        <input
+          id={`${ids}-from`}
+          type="date"
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+        />
+        <label htmlFor={`${ids}-to`}>По</label>
+        <input
+          id={`${ids}-to`}
+          type="date"
+          value={to}
+          onChange={(event) => setTo(event.target.value)}
+        />
+        <button type="submit" disabled={pending}>
           {pending
             ? 'Считаем…'
             : state.status === 'error'
               ? 'Повторить расчёт'
               : 'Рассчитать'}
         </button>
-      </div>
+      </form>
 
-      {state.status === 'idle' && (
-        <p role="status">Сводка ещё не рассчитана.</p>
+      {periodError && (
+        <p role="alert" className="form-error">
+          {periodError}
+        </p>
       )}
 
       {state.status === 'pending' && (
-        <p role="status">Отправляем задачи в API и ждём расчёт…</p>
+        <p role="status">Запрашиваем сводку у API…</p>
       )}
 
-      {state.status === 'error' && (
-        <div className="form-note form-note-error">
-          <p role="alert">{state.message}</p>
-        </div>
-      )}
+      {state.status === 'error' &&
+        (state.unauthorized ? (
+          <SessionExpiredNotice />
+        ) : (
+          <div className="form-note form-note-error">
+            <p role="alert">{state.message}</p>
+          </div>
+        ))}
 
       {state.status === 'success' && (
         <>
-          {outdated && (
-            <p role="status" className="form-note">
-              Список изменился после расчёта, числа устарели. Нажмите
-              «Рассчитать», чтобы обновить.
-            </p>
-          )}
-          <dl
-            className={outdated ? 'summary-values is-stale' : 'summary-values'}
-            aria-label="Результат сводки"
-          >
+          <p className="form-hint">
+            Период: {period.from} — {period.to}
+          </p>
+          <dl className="summary-values" aria-label="Результат сводки">
             <div>
               <dt>Активные</dt>
               <dd>{state.data.active}</dd>

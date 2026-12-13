@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { TaskDraft } from '../types/task'
 import { useTags } from '../hooks/useTags'
+import { ApiError } from '../services/api'
+import { SessionExpiredNotice } from './SessionExpiredNotice'
 import {
   isTaskPriority,
   isTaskStatus,
@@ -43,6 +45,9 @@ export function TaskForm(props: TaskFormProps) {
   // Состояние запроса: pending блокирует кнопки, submitError — ошибка сохранения.
   const [pending, setPending] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  // ЛР 9: ошибки полей, которые вернул Node API (400), и признак 401.
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [sessionExpired, setSessionExpired] = useState(false)
   // Защита от повторной отправки до перерисовки (двойной клик, Enter).
   const submittingRef = useRef(false)
   // Справочник: своё состояние загрузки, отдельное от черновика формы.
@@ -70,6 +75,8 @@ export function TaskForm(props: TaskFormProps) {
     }
     setError('')
     setSubmitError('')
+    setFieldErrors({})
+    setSessionExpired(false)
     submittingRef.current = true
     setPending(true)
     try {
@@ -81,9 +88,17 @@ export function TaskForm(props: TaskFormProps) {
       })
     } catch (caught: unknown) {
       // Черновик не очищается: пользователь может повторить отправку.
-      setSubmitError(
-        caught instanceof Error ? caught.message : 'Не удалось сохранить запись.'
-      )
+      if (caught instanceof ApiError && caught.status === 401) {
+        // Сессия недействительна: предлагаем войти заново, значения остаются.
+        setSessionExpired(true)
+      } else {
+        if (caught instanceof ApiError && caught.fields) {
+          setFieldErrors(caught.fields)
+        }
+        setSubmitError(
+          caught instanceof Error ? caught.message : 'Не удалось сохранить запись.'
+        )
+      }
     } finally {
       submittingRef.current = false
       setPending(false)
@@ -98,16 +113,30 @@ export function TaskForm(props: TaskFormProps) {
         value={draft.title}
         required
         maxLength={200}
+        aria-invalid={fieldErrors.title ? true : undefined}
+        aria-describedby={fieldErrors.title ? 'task-title-error' : undefined}
         onChange={(e) => setDraft({ ...draft, title: e.target.value })}
       />
+      {fieldErrors.title && (
+        <p role="alert" className="field-error" id="task-title-error">
+          {fieldErrors.title}
+        </p>
+      )}
 
       <label htmlFor="task-description">Описание</label>
       <textarea
         id="task-description"
         rows={4}
         value={draft.description}
+        aria-invalid={fieldErrors.description ? true : undefined}
+        aria-describedby={fieldErrors.description ? 'task-description-error' : undefined}
         onChange={(e) => setDraft({ ...draft, description: e.target.value })}
       />
+      {fieldErrors.description && (
+        <p role="alert" className="field-error" id="task-description-error">
+          {fieldErrors.description}
+        </p>
+      )}
 
       <label htmlFor="task-date">Срок *</label>
       <input
@@ -115,8 +144,15 @@ export function TaskForm(props: TaskFormProps) {
         type="date"
         value={draft.dueDate}
         required
+        aria-invalid={fieldErrors.dueDate ? true : undefined}
+        aria-describedby={fieldErrors.dueDate ? 'task-date-error' : undefined}
         onChange={(e) => setDraft({ ...draft, dueDate: e.target.value })}
       />
+      {fieldErrors.dueDate && (
+        <p role="alert" className="field-error" id="task-date-error">
+          {fieldErrors.dueDate}
+        </p>
+      )}
 
       <label htmlFor="task-status">Статус</label>
       <select
@@ -133,6 +169,11 @@ export function TaskForm(props: TaskFormProps) {
           </option>
         ))}
       </select>
+      {fieldErrors.status && (
+        <p role="alert" className="field-error" id="task-status-error">
+          {fieldErrors.status}
+        </p>
+      )}
 
       <label htmlFor="task-priority">Приоритет</label>
       <select
@@ -149,6 +190,11 @@ export function TaskForm(props: TaskFormProps) {
           </option>
         ))}
       </select>
+      {fieldErrors.priority && (
+        <p role="alert" className="field-error" id="task-priority-error">
+          {fieldErrors.priority}
+        </p>
+      )}
 
       <label htmlFor="task-tag">Тег *</label>
       <select
@@ -170,6 +216,11 @@ export function TaskForm(props: TaskFormProps) {
           </option>
         ))}
       </select>
+      {fieldErrors.tagId && (
+        <p role="alert" className="field-error" id="task-tag-error">
+          {fieldErrors.tagId}
+        </p>
+      )}
 
       {load.status === 'loading' && (
         <p role="status" className="form-note">
@@ -220,6 +271,7 @@ export function TaskForm(props: TaskFormProps) {
           {submitError}
         </p>
       )}
+      {sessionExpired && <SessionExpiredNotice />}
 
       <div className="form-actions">
         <button type="submit" disabled={!canSave || pending}>

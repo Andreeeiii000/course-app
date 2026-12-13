@@ -1,5 +1,6 @@
 import type { Task, TaskDraft } from '../types/task'
 import { requireSupabase } from '../lib/supabase'
+import { apiFetch } from './api'
 import { explainError } from './errors'
 import {
   emptyTaskFilters,
@@ -143,20 +144,32 @@ export async function getTask(
   return data === null ? null : fromRow(data)
 }
 
-// Возвращает сохранённую строку вместе с тегом: id создаёт база, название тега
-// берётся из связи в том же запросе.
-export async function createTask(draft: TaskDraft): Promise<Task> {
-  const { data, error, status } = await requireSupabase()
-    .from('tasks')
-    .insert(toWrite(draft))
-    .select(taskColumns)
-    .single()
-    .overrideTypes<TaskRow, { merge: false }>()
-
-  if (error) {
-    throw new Error(explainError('Не удалось создать задачу', error, status))
+// ЛР 9: создание идёт React → Node → Supabase. Браузер не пишет в таблицу
+// напрямую: access token уходит в Authorization, сервер проверяет его через
+// Supabase Auth, сам назначает owner_id и вставляет строку под RLS пользователя.
+// В теле только предметные поля. Имя поля тега в API — tagId (во frontend
+// оно называется tag); owner_id, id и created_at не отправляются вообще:
+// контракт API их отклонит.
+export async function createTaskViaApi(
+  draft: TaskDraft,
+  accessToken: string,
+): Promise<Task> {
+  const row = await apiFetch<TaskRow>('/api/tasks', accessToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      tagId: draft.tag,
+      title: draft.title.trim(),
+      description: draft.description.trim(),
+      status: draft.status,
+      dueDate: draft.dueDate,
+      priority: draft.priority,
+    }),
+  })
+  // TypeScript не проверяет JSON из сети: убеждаемся, что пришла строка задачи.
+  if (typeof row !== 'object' || row === null || typeof row.id !== 'string') {
+    throw new Error('API вернул ответ в неожиданном формате.')
   }
-  return fromRow(data)
+  return fromRow(row)
 }
 
 // UPDATE всегда ограничен id. Если RLS скрывает строку (или её нет), запрос

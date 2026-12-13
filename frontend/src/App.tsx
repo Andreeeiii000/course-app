@@ -9,23 +9,32 @@ import { NewTaskPage } from './pages/NewTaskPage'
 import { EditTaskPage } from './pages/EditTaskPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import type { TaskDraft } from './types/task'
-import { createTask, deleteTask, updateTask } from './services/tasks'
+import { ApiError, sessionExpiredMessage } from './services/api'
+import { createTaskViaApi, deleteTask, updateTask } from './services/tasks'
 import './App.css'
 
 export default function App() {
   // Состояние авторизации создаётся один раз и передаётся вниз.
   const auth = useAuth()
   const userId = auth.status === 'authenticated' ? auth.session.user.id : null
+  // access token берётся из актуальной Session, которую useAuth обновляет при
+  // refresh; отдельно он нигде не хранится.
+  const accessToken =
+    auth.status === 'authenticated' ? auth.session.access_token : null
 
   // Личные задачи живут в Supabase. Список (useTasks) и карточка (useTask)
   // загружаются самими страницами: список зависит от применённых фильтров,
   // которые хранит страница списка, а карточка открывается напрямую по адресу.
   // Поэтому после записи здесь ничего перезагружать не нужно: следующая
   // страница читает данные из БД сама, а ошибка записи уходит в форму.
+  // Чтение, изменение и удаление идут напрямую в Supabase под RLS (ЛР 6–7).
 
-  // Создание: запись в БД и id новой строки.
+  // Создание (ЛР 9): React → Node API → Supabase. Возвращает id новой строки.
   async function handleCreate(draft: TaskDraft): Promise<string> {
-    const created = await createTask(draft)
+    if (accessToken === null) {
+      throw new ApiError(401, 'UNAUTHORIZED', sessionExpiredMessage)
+    }
+    const created = await createTaskViaApi(draft, accessToken)
     return created.id
   }
 
@@ -50,7 +59,10 @@ export default function App() {
 
         {/* Личные страницы: без сессии недоступны. */}
         <Route element={<RequireAuth auth={auth} />}>
-          <Route path="tasks" element={<TasksPage userId={userId} />} />
+          <Route
+            path="tasks"
+            element={<TasksPage userId={userId} accessToken={accessToken} />}
+          />
           <Route
             path="tasks/new"
             element={<NewTaskPage onCreate={handleCreate} />}

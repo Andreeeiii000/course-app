@@ -27,8 +27,9 @@ export function calculateTaskSummary(
   }
 }
 
-// Сегодняшняя календарная дата YYYY-MM-DD по UTC. Правила часовых поясов для
-// timestamp будут описаны в ЛР 9; здесь «сегодня» — дата по UTC.
+// Сегодняшняя календарная дата YYYY-MM-DD по UTC. Срок задачи — календарная
+// дата без времени и часового пояса (столбец date), поэтому сравнивается как
+// строка; «сегодня» для всех пользователей — дата по UTC.
 export function todayIsoDate(now: Date): string {
   return now.toISOString().slice(0, 10)
 }

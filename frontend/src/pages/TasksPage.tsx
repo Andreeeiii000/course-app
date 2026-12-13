@@ -8,9 +8,13 @@ import { useTasks } from '../hooks/useTasks'
 import { emptyTaskFilters, hasActiveFilters } from '../services/taskFilters'
 import type { TaskFilters } from '../services/taskFilters'
 
-type TasksPageProps = { userId: string | null }
+type TasksPageProps = {
+  userId: string | null
+  // access token текущей Session для запросов к Node API (сводка).
+  accessToken: string | null
+}
 
-export function TasksPage({ userId }: TasksPageProps) {
+export function TasksPage({ userId, accessToken }: TasksPageProps) {
   // Применённые фильтры хранит страница списка и передаёт их в запрос к БД
   // (через useTasks → getTasks). При повторном открытии страницы они пустые.
   // Черновик, который пользователь ещё не применил, живёт в TaskFiltersForm.
@@ -25,6 +29,10 @@ export function TasksPage({ userId }: TasksPageProps) {
       <h1>Мои задачи</h1>
       <Link to="/tasks/new">Добавить задачу</Link>
 
+      {/* ЛР 9: сводку считает собственный Node API по строкам из Supabase
+          под сессией пользователя; список и фильтры на неё не влияют. */}
+      {accessToken !== null && <TaskSummaryPanel accessToken={accessToken} />}
+
       <TaskFiltersForm value={filters} pending={pending} onApply={setFilters} />
 
       {/* Три состояния результата: загрузка и ошибка (TasksGate), затем
@@ -32,9 +40,6 @@ export function TasksPage({ userId }: TasksPageProps) {
       <TasksGate state={state} onRetry={reload}>
         {(tasks, stale) => (
           <>
-            {/* ЛР 8: сводку считает собственный Node API по задачам этого
-                списка. Панель видна и при пустом наборе. */}
-            <TaskSummaryPanel tasks={tasks} listStale={stale} />
             <TaskResults
               tasks={tasks}
               stale={stale}

@@ -238,5 +238,18 @@ button:disabled {
 }
 .summary-values dt { font-size: 0.875rem; color: #4b5563; }
 .summary-values dd { margin: 0; font-size: 1.5rem; font-weight: bold; }
-/* Числа относятся к прежнему списку: приглушаем, пока их не пересчитают. */
-.summary-values.is-stale { opacity: 0.55; }
+/* ЛР 9: период сводки и ошибки отдельных полей из API. */
+.summary-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+.summary-period input { font: inherit; padding: 6px 8px; }
+.field-error {
+  margin: 4px 0 0;
+  color: #b91c1c;
+  font-size: 0.9rem;
+}
+.task-form [aria-invalid='true'] { border-color: #b91c1c; }
