@@ -1,0 +1,3 @@
+# SPA fallback для Netlify / Cloudflare Pages: любой неизвестный путь отдаёт index.html.
+# Render читает правило из render.yaml (routes), а не из этого файла.
+/*  /index.html  200

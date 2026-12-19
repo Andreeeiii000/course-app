@@ -17,9 +17,9 @@ function setup(): Setup {
     return {
       client: null,
       error:
-        'Не настроены переменные Supabase в .env.local ' +
-        '(VITE_SUPABASE_URL и VITE_SUPABASE_PUBLISHABLE_KEY). ' +
-        'После изменения файла перезапустите Vite.',
+        'Не настроены переменные Supabase (VITE_SUPABASE_URL и ' +
+        'VITE_SUPABASE_PUBLISHABLE_KEY): локально — в .env.local, на хостинге — ' +
+        'в настройках сборки. После изменения нужна новая сборка.',
     }
   }
   try {
@@ -30,7 +30,7 @@ function setup(): Setup {
       client: null,
       error:
         'VITE_SUPABASE_URL указан неверно: ожидается адрес вида ' +
-        'https://<проект>.supabase.co. После изменения файла перезапустите Vite.',
+        'https://<проект>.supabase.co. После изменения нужна новая сборка.',
     }
   }
 }

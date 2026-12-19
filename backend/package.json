@@ -2,7 +2,7 @@
   "name": "backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Node API Task Tracker: сводка и создание задач под проверенным пользователем (ЛР 9)",
+  "description": "Node API Task Tracker: сводка и создание задач под проверенным пользователем (ЛР 9), публикация (ЛР 10)",
   "type": "module",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
@@ -23,5 +23,8 @@
     "@types/node": "^24.13.3",
     "tsx": "^4.20.0",
     "typescript": "~6.0.2"
+  },
+  "engines": {
+    "node": ">=22.9"
   }
 }

@@ -2,7 +2,7 @@ import type { RequestHandler, Response } from 'express'
 import { HttpError } from './errors.js'
 import type { TokenVerifier } from './supabase.js'
 
-// Результат проверки: живёт только в res.locals текущего запроса.
+//Результат проверки: cохр. проверенные данные пользователя в текущем HTTP-запросе.
 export type AuthContext = { token: string; userId: string }
 
 declare module 'express-serve-static-core' {
@@ -11,8 +11,8 @@ declare module 'express-serve-static-core' {
   }
 }
 
-// Форма значения: «Bearer » и непустой токен из символов token68. Заголовок
-// Authorization длиннее 4 КБ не принимается: настоящий JWT заметно короче.
+//Форма значения: «Bearer ct» и извлекаем токен из HTTP-заголовка. Заголовок
+//Authorizationcu Проверяет токен через Supabase Auth: настоящий JWT заметно короче.
 const bearerPattern = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/
 const MAX_HEADER_LENGTH = 4096
 
@@ -22,9 +22,6 @@ export function extractBearerToken(header: string | undefined): string | null {
   return match ? match[1] : null
 }
 
-// Middleware requireUser (ЛР 9, шаг 3). Сначала проверяется форма заголовка,
-// затем токен проверяет Supabase Auth. Отказ — всегда 401 без подробностей;
-// сбой самой проверки уходит в общий обработчик как 500.
 export function createRequireUser(verify: TokenVerifier): RequestHandler {
   return async (request, response, next) => {
     const token = extractBearerToken(request.get('authorization'))
@@ -46,7 +43,7 @@ export function createRequireUser(verify: TokenVerifier): RequestHandler {
   }
 }
 
-// Обработчики защищённых маршрутов получают контекст только через эту функцию.
+// Обработчики защищённых доб. middleware createRequireUser, который проверяет Bearer token.
 export function getAuth(response: Response): AuthContext {
   const auth = response.locals.auth
   if (!auth) throw new HttpError(401, 'UNAUTHORIZED', 'Требуется вход')

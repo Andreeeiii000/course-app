@@ -2,8 +2,16 @@
 // Access token передаётся аргументом из актуальной Session: он не кэшируется
 // здесь, не попадает в URL, localStorage, журнал или текст ошибки.
 
-// Адрес API берётся из окружения, а не из исходного кода (frontend/.env.local).
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL
+// Адрес API берётся из окружения, а не из исходного кода. Это build-time значение:
+// Vite подставляет его в JavaScript при сборке (локально — frontend/.env.local,
+// на хостинге — переменная static site). После изменения нужна новая сборка.
+const apiBaseUrl = normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL)
+
+// Базовый адрес — без завершающего слэша и без «/api»: пути вида /api/tasks
+// дописывает сам код. Лишние части убираем, чтобы не получить /api/api/tasks.
+function normalizeBaseUrl(value: string | undefined): string {
+  return (value ?? '').trim().replace(/\/+$/, '').replace(/\/api$/i, '')
+}
 
 // Ошибка API. message безопасно показывать пользователю: в нём нет токена,
 // SQL и внутренних кодов базы. status === 0 — до сервера запрос не дошёл.
@@ -69,8 +77,8 @@ export async function apiFetch<T>(
     throw new ApiError(
       0,
       'NOT_CONFIGURED',
-      'Адрес API не задан: добавьте VITE_API_BASE_URL в frontend/.env.local ' +
-        'и перезапустите Vite.',
+      'Приложение собрано без адреса API (VITE_API_BASE_URL). ' +
+        'Задайте переменную в настройках сборки и выполните новую сборку.',
     )
   }
 
@@ -83,7 +91,7 @@ export async function apiFetch<T>(
 
   let response: Response
   try {
-    response = await fetch(`${apiBaseUrl.replace(/\/+$/, '')}${path}`, {
+    response = await fetch(`${apiBaseUrl}${path}`, {
       ...init,
       headers,
     })
@@ -93,8 +101,8 @@ export async function apiFetch<T>(
     throw new ApiError(
       0,
       'NETWORK_ERROR',
-      'API недоступен: проверьте, что backend запущен (npm run dev в папке ' +
-        'backend) и адрес в VITE_API_BASE_URL верный.',
+      'Сервер API недоступен. Проверьте подключение к интернету и повторите ' +
+        'попытку чуть позже.',
       null,
       { cause: error },
     )

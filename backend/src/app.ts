@@ -13,13 +13,12 @@ import { parseCreateTask, parseDateRange } from './validation.js'
 export type AppOptions = {
   // Разрешённые origin(ы) frontend для CORS.
   frontendOrigin: string | string[]
-  // Адрес проекта Supabase и publishable key. Secret key и service_role
-  // сюда не передаются: приложение работает только в контексте пользователя.
+  // Адрес В предыдущей версии часть операций выполнялась непосредственно из браузера. 
+  // сюда Теперь мы реализовали два основных сценария.
   supabaseUrl: string
   publishableKey: string
   // Источник текущего времени; в тестах подменяется.
   now?: () => Date
-  // Журнал сервера; в тестах подменяется.
   logger?: Logger
 }
 
@@ -43,7 +42,6 @@ function clientErrorStatus(error: unknown): number | null {
 
 function createErrorHandler(logger: Logger): ErrorRequestHandler {
   return (error, _request, response, next) => {
-    // Ответ уже начат: дальше разбирается стандартный обработчик Express.
     if (response.headersSent) {
       next(error)
       return
@@ -103,13 +101,13 @@ export function createApp(options: AppOptions) {
     publishableKey: options.publishableKey,
   }
   const requireUser = createRequireUser(createSupabaseVerifier(settings, logger))
-  // Тело разбирается в маршруте ПОСЛЕ requireUser: запрос без токена получает
-  // 401, не заставляя сервер разбирать чужой JSON.
+  // Тело сначала проверяет пользователя. полученные данные: получает проверенный
+  // 401, токен и ID пользователя сообщает, что запись успешно создана и сервер разбирать чужой JSON.
   const jsonBody = express.json({ limit: '100kb' })
 
   const app = express()
 
-  // CORS — до маршрутов, чтобы заголовки были и у ответов с ошибками.
+  //CORS — до маршрутов, Доб. два основных api-маршрута.
   app.use(
     cors({
       origin: options.frontendOrigin,
@@ -123,18 +121,14 @@ export function createApp(options: AppOptions) {
     response.status(200).json({ status: 'ok' })
   })
 
-  // Создание основной сущности: React → Node → Supabase.
   app.post('/api/tasks', requireUser, jsonBody, async (request, response) => {
     const input = parseCreateTask(request.body)
     const { token, userId } = getAuth(response)
-    // Клиент создаётся на каждый запрос и нигде не сохраняется.
     const supabase = createUserClient(settings, token)
     const data = await insertTask(supabase, userId, input, logger)
     response.status(201).json({ data })
   })
 
-  // Личная сводка: строки читает сам сервер, показатели считает сервер.
-  // Браузер присылает только границы периода.
   app.get('/api/summary', requireUser, async (request, response) => {
     const range = parseDateRange(request.query, todayIsoDate(now()))
     const { token } = getAuth(response)
@@ -144,14 +138,13 @@ export function createApp(options: AppOptions) {
     response.status(200).json({ data })
   })
 
-  // 404 — после известных маршрутов и до обработчика ошибок.
   app.use((_request, response) => {
     response.status(404).json({
       error: { code: 'NOT_FOUND', message: 'Маршрут не найден' },
     })
   })
 
-  // Общий обработчик ошибок — последним (четыре аргумента).
+  //Общий apst Создание задачи, сводки и ошибок — последним (четыре аргумента).
   app.use(createErrorHandler(logger))
 
   return app

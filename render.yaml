@@ -1,0 +1,47 @@
+# Render Blueprint для Task Tracker (ЛР 10). Один репозиторий — два сервиса.
+# Значения с `sync: false` вводятся в Dashboard при создании Blueprint и в Git не попадают.
+# Порядок: после первого деплоя подставьте реальные адреса сервисов друг другу
+# (FRONTEND_ORIGIN у API, VITE_API_BASE_URL у frontend) и сделайте redeploy.
+services:
+  # --- Node API: постоянно запущенный web service ---
+  - type: web
+    name: task-tracker-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.13.1
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      # Точный origin опубликованного frontend: https://<имя>.onrender.com — без пути и без «/» в конце.
+      - key: FRONTEND_ORIGIN
+        sync: false
+      # PORT задаёт платформа (Render выдаёт 10000), в Blueprint его не пишем.
+
+  # --- React SPA: static site (build-time переменные VITE_*) ---
+  - type: web
+    name: task-tracker-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: NODE_VERSION
+        value: 24.13.1
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      # Публичный URL API без завершающего «/» и без «/api»: https://task-tracker-api.onrender.com
+      - key: VITE_API_BASE_URL
+        sync: false
+    routes:
+      # SPA fallback: /tasks/123 и любой другой клиентский маршрут → index.html.
+      - type: rewrite
+        source: /*
+        destination: /index.html

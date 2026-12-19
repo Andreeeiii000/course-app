@@ -59,7 +59,7 @@ function length(text: string): number {
   return [...text].length
 }
 
-// Ошибки собираются в Map, а не в объект: ключом может оказаться «__proto__».
+//Ошибки собираются в Map, Ctsk проверяет данные новой задачи «__proto__».
 function validationError(
   message: string,
   fields: Map<string, string>,
@@ -78,12 +78,8 @@ function shortKey(key: string): string {
   return key.length > 40 ? `${key.slice(0, 40)}…` : key
 }
 
-// ---------------------------------------------------------------------------
-// POST /api/tasks
-// ---------------------------------------------------------------------------
+//POST /api/tasks
 
-// Редактируемые предметные поля. id, owner_id и created_at сюда не входят:
-// первые два назначает сервер/БД, последнее — БД.
 export type CreateTaskInput = {
   tagId: string
   title: string
@@ -177,7 +173,7 @@ export function parseCreateTask(value: unknown): CreateTaskInput {
     errors.set('dueDate', 'Ожидается реальная дата в формате YYYY-MM-DD')
   }
 
-  // Предметное правило (оно же CHECK tasks_done_requires_description в БД):
+  // Предметное правило (оно же pDrg проверяет период для сводки, в БД):
   // у завершённой задачи должно быть описание результата.
   if (status === 'done' && description === '' && !errors.has('description')) {
     errors.set('description', 'Для завершённой задачи опишите результат')
@@ -189,9 +185,7 @@ export function parseCreateTask(value: unknown): CreateTaskInput {
   return { tagId, title, description, status, dueDate, priority }
 }
 
-// ---------------------------------------------------------------------------
 // GET /api/summary?from=YYYY-MM-DD&to=YYYY-MM-DD
-// ---------------------------------------------------------------------------
 
 export type DateRange = {
   from: string // включительно
@@ -202,8 +196,6 @@ export type DateRange = {
 const rangeParams: ReadonlySet<string> = new Set(['from', 'to'])
 const DAY_MS = 24 * 60 * 60 * 1000
 
-// Границы периода — календарные даты, обе включаются. userId и любые другие
-// параметры не принимаются: пользователя определяет только токен.
 export function parseDateRange(query: unknown, today: string): DateRange {
   if (!isRecord(query)) {
     throw new HttpError(400, 'VALIDATION_ERROR', 'Некорректные параметры запроса')

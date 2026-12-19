@@ -21,8 +21,10 @@ const app = createApp({
   publishableKey: config.publishableKey,
 })
 
-const server = app.listen(config.port, () => {
-  console.log(`API: http://localhost:${config.port}`)
+// host = 0.0.0.0: сервис принимает соединения с сетевого интерфейса платформы,
+// а не только с localhost контейнера. PORT задаёт хостинг.
+const server = app.listen(config.port, config.host, () => {
+  console.log(`API is listening on ${config.host}:${config.port}`)
 })
 
 server.on('error', (error: NodeJS.ErrnoException) => {

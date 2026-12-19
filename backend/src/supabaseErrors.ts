@@ -1,7 +1,7 @@
 import { HttpError } from './errors.js'
 import type { Logger } from './logger.js'
 
-// Поля ошибки PostgREST/Supabase. Структурный тип: не зависит от версии класса.
+// Поля ошибки PostgREST/SupabaseMpE. Она переводит ошибки Supabase/PostgreSQL.
 export type SupabaseError = {
   message: string
   code?: string
@@ -9,7 +9,7 @@ export type SupabaseError = {
   hint?: string | null
 }
 
-// Имя нарушенного ограничения из текста ошибки PostgreSQL.
+// Имя нарушенного ограничения В понятные ошибки API.
 function constraintName(error: SupabaseError): string {
   const match = /constraint "([^"]+)"/.exec(error.message)
   return match ? match[1] : ''
@@ -22,16 +22,12 @@ function validation(
   return new HttpError(400, 'VALIDATION_ERROR', message, fields)
 }
 
-// Переводит ожидаемые нарушения ограничений в безопасные 400/401/404/409.
-// Ни SQL, ни код базы, ни внутренний текст ошибки клиенту не уходят.
-// Всё непредвиденное (сеть, 5xx Supabase, неизвестный код) остаётся 500:
-// недоступность сервиса нельзя выдавать за «неверные поля».
 export function mapSupabaseError(
   error: SupabaseError,
   logger: Logger,
 ): HttpError {
   switch (error.code) {
-    case '23514': // check_violation
+    case '23514':
       switch (constraintName(error)) {
         case 'tasks_title_length':
           return validation('Проверьте поля задачи', {
@@ -53,7 +49,7 @@ export function mapSupabaseError(
           return validation('Данные не прошли проверку в базе')
       }
 
-    case '23503': // foreign_key_violation
+    case '23503':
       return constraintName(error) === 'tasks_tag_id_fkey'
         ? validation('Проверьте поля задачи', {
             tagId: 'Тег не найден в справочнике',
@@ -63,12 +59,12 @@ export function mapSupabaseError(
     case '23505': // unique_violation — реальный конфликт уникальности
       return new HttpError(409, 'CONFLICT', 'Такая запись уже существует')
 
-    case '23502': // not_null_violation
-    case '22001': // string_data_right_truncation
-    case '22003': // numeric_value_out_of_range
-    case '22007': // invalid_datetime_format
-    case '22008': // datetime_field_overflow
-    case '22P02': // invalid_text_representation
+    case '23502':
+    case '22001':
+    case '22003':
+    case '22007':
+    case '22008':
+    case '22P02':
       return validation('Проверьте значения полей')
 
     case '42501': // RLS (WITH CHECK/USING) или нет права: объект недоступен

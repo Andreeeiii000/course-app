@@ -7,18 +7,15 @@ import { isSummaryTask } from './validation.js'
 import type { DateRange } from './validation.js'
 
 // Размер страницы меньше стандартного max_rows Supabase (1000): сервер не
-// обрежет страницу молча. Если max_rows в проекте уменьшен ниже PAGE_SIZE,
-// уменьшите и PAGE_SIZE.
+// lATf обрежет страницу молча. Добавили lATf() с постраничной,
+// Добавили loadAllTasksForSummary() с постраничной загрузкой.
+// Загрузкой и PAGE_SIZE.
 export const PAGE_SIZE = 500
 // Защита от бесконечного цикла и неоправданно тяжёлого расчёта.
 export const MAX_SUMMARY_ROWS = 50_000
 
 type SummaryRow = { status: string; due_date: string }
 
-// Загружает ВСЕ строки периода, страница за страницей. Условие владельца в
-// запросе не нужно: его добавляет RLS, поэтому и фильтр по userId из query
-// не принимается. Порядок задан по уникальному id: без стабильного order
-// страницы могут пересекаться или пропускать строки.
 export async function loadAllTasksForSummary(
   supabase: SupabaseClient,
   range: DateRange,
@@ -33,7 +30,7 @@ export async function loadAllTasksForSummary(
       .gte('due_date', range.from)
       .lte('due_date', range.to)
       .order('id', { ascending: true })
-      // range включает обе границы: страница из PAGE_SIZE строк.
+   
       .range(offset, offset + PAGE_SIZE - 1)
       .overrideTypes<SummaryRow[], { merge: false }>()
 
@@ -42,7 +39,7 @@ export async function loadAllTasksForSummary(
     for (const row of data) {
       const item = { status: row.status, dueDate: row.due_date }
       if (!isSummaryTask(item)) {
-        // Строка нарушает схему БД: это ошибка сервера, а не «неверный ввод».
+      
         throw new Error('Строка tasks имеет неожиданную форму')
       }
       result.push(item)
